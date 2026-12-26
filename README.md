@@ -3,115 +3,135 @@
 Working prototype of *Multi-Jurisdictional Traceability for South Asian GI Crafts*:
 Himalayan hemp and Peshawari chappal batches moving between Nepal, India and Pakistan.
 
-## Set up (once, about 3 minutes, plus 12 for the optional tests)
+This repository runs **only through Docker Compose**. The runtime and every dependency live inside the
+image; you do not need Python, pip, or a virtual environment on your machine. Every command-line entry
+point checks for the container flag, so a local `python -m ...` exits with a Docker reminder instead of
+running.
 
-Windows 10/11, Python 3.10 or newer (tested with 3.14). In **Command Prompt**, in the project folder:
+## Run it from a fresh clone (Windows PowerShell)
 
-```bat
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+You need **Git**, **Docker Desktop** with its Linux engine running, and the two MongoDB Atlas URIs from
+the project owner. `data/`, `out/` and the shared accounts database are already in the repository, so
+there is **no seeding and no account setup**. The dashboard reads its counts and documents live from the
+Atlas connection in `.env`; the committed files supply the PDFs, QR images and SQL workbench database,
+and the offline copy it shows when Atlas cannot be reached.
+
+**1. Clone the repository and enter the folder.**
+
+```powershell
+git clone <REPO_URL>
+cd GI-Tracing
 ```
 
-In PowerShell, `activate` is blocked by the default execution policy; run
-`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or use Command Prompt.
+Use the real GitHub URL in place of `<REPO_URL>`.
 
-Optional: `python -m pytest` runs 607 tests in about 12 minutes on Windows. They always run offline and never touch
-Atlas, `.env`, `data/` or `out/` (they work in temporary folders).
+**2. Create `.env` with the Atlas URIs.** Put these two lines in the project folder, using the real URIs
+you were given:
 
-**Atlas (online use only).** `.env` must hold `ATLAS_WRITE_URI` (the pipeline's user) and
-`ATLAS_READ_URI` (the dashboard's read-only user). Without them everything runs offline. To create them
-once (about 10 minutes):
-
-1. In the Atlas website, create a free M0 cluster, then under the project's Access Manager create an API
-   key with the Project Owner role.
-2. Put three lines in `.env` (a text file in the project folder): `ATLAS_PROJECT_ID=...` (Project
-   Settings), `ATLAS_PUBLIC_KEY=...` and `ATLAS_PRIVATE_KEY=...`.
-3. `python -m gi_trace.atlas_setup`. It adds this PC's public IP to the network access list, creates the
-   writer and read-only users, the collections and indexes, checks the permissions and ends with `DONE`.
-   It appends the two URIs to `.env` and never prints them.
-4. Delete the API key in Atlas and remove the three lines from `.env`.
-
-`python -m gi_trace.check_atlas` checks the connection: it connects, lists the collections, writes and
-reads one test document, and ends with `OK: Atlas reachable, write and read work`. **On a different
-network** (school, venue) Atlas refuses connections until you add that network's IP under Network Access
-in the Atlas website; run `check_atlas` there before the demo.
-
-**Dashboard accounts.** Create the three logins once; each command asks for the username, the role
-and a hidden password (8 or more characters). They are kept in `data/users.db`, which runs never replace.
-
-```bat
-python -m gi_trace.web.create_user
+```text
+ATLAS_WRITE_URI=<pipeline user URI>
+ATLAS_READ_URI=<dashboard read-only user URI>
 ```
 
-Answer `admin`, `employee` and `delivery` as the role in three runs.
+`.env` is ignored by Git and is never copied into the image. You and your friend each keep a copy; the
+URIs point at the same Atlas database. The read-only user must not be able to write.
 
-## Demo, online (MongoDB Atlas)
+**3. Confirm Docker is ready.**
 
-1. `python -m gi_trace.check_atlas` must end with `OK: Atlas reachable ...`.
-2. Atlas must hold no ledgers from an earlier run (see "Starting Atlas over" below), otherwise step 3
-   stops with "Atlas already holds ledgers".
-3. `python -m gi_trace.run_all --yes` (about 15 s offline, longer online). It prints
-   `document store: MongoDB Atlas`, a table of 30 batches and
-   `21 passed, 9 failed, all as expected | 22 shipments, 80 PDFs | ledgers NP: 79 blocks, IN: 45 blocks, PK: 69 blocks (all chains valid)`.
-   At the end it copies the Atlas data into `data/` (the offline snapshot, below).
-4. `python -m gi_trace.web`, then open http://127.0.0.1:5000 and sign in. No yellow
-   OFFLINE banner means the pages read Atlas through the read-only user. The Overview shows
-   30 batches, 22 verified, 8 rejected, 22 shipments, 80 documents (HEMP-NP-0004 is counted as
-   verified: its certificates passed; only its second export was refused, which makes it one of the
-   9 failures in the `run_all` table).
+```powershell
+docker compose version
+docker info
+```
 
-## Demo, offline (no Wi-Fi)
+`docker info` must print without an error. If it fails, start Docker Desktop, wait for it to finish, and
+make sure it is using Linux containers (Docker Desktop tray → *Switch to Linux containers*).
 
-Two ways, both with the same dashboard:
+**4. Build and start the dashboard.**
 
-- **Snapshot of the last online run** (best for showing "the same data, offline"): after an online
-  `run_all`, turn Wi-Fi off and run only `python -m gi_trace.web`. It waits up to 30 s for Atlas, prints
-  `Data: OFFLINE (local copy)`, and every page shows
-  `OFFLINE MODE: data as of <time of the last online run> (copy taken after the last online run)`.
-  The counts are the same as online. `python -m gi_trace.snapshot` refreshes this copy by hand while online.
-- **A fresh offline run:** `set GI_MODE=offline` (PowerShell: `$env:GI_MODE="offline"`), then
-  `python -m gi_trace.run_all --yes` and `python -m gi_trace.web`. The run prints
-  `document store: OFFLINE MODE (local file store)` and the same 21 / 9 table; the banner reads
-  `OFFLINE MODE: local data from the last offline run.` This replaces the snapshot in `data/`.
-  `GI_MODE` stays set in that window: undo it with `set GI_MODE=` (PowerShell: `Remove-Item Env:GI_MODE`)
-  or open a new window before running online again.
-  With `GI_MODE=auto` (the default) and Wi-Fi off, `run_all` waits 30 s, prints
-  `OFFLINE MODE: Atlas not reachable within 30 s`, and does the same.
+```powershell
+docker compose up --build -d
+docker compose logs -f web
+```
 
-If Atlas stops answering while the dashboard runs, it switches to the snapshot by itself and tries
-Atlas again every five minutes.
+Compose sets `GI_MODE=auto`, so no shell variable is needed. Wait for
+`Running on http://127.0.0.1:5000` (up to 30 s longer when Atlas cannot be reached). `Ctrl+C` closes the log view but leaves the container running.
 
-## Dashboard in Docker
+**5. Sign in.** Open **http://127.0.0.1:5000** and use one of the shared demo accounts:
 
-With Docker Desktop running, `docker compose up --build` builds a Python 3.12 slim image and starts the
-dashboard on http://127.0.0.1:5000. Compose reads the optional `.env` in the project folder (nothing secret
-is copied into the image), defaults `GI_MODE` to `auto` and mounts the local `data/` and `out/` folders,
-so the container sees the same snapshot and PDFs as a local run. Create the dashboard accounts as above
-before starting the container. Ctrl+C (or `docker compose down`) stops it.
+| Username | Password | Role |
+| --- | --- | --- |
+| `admin` | `demo-admin-2026` | admin |
+| `employee` | `demo-employee-2026` | employee |
+| `delivery` | `demo-delivery-2026` | delivery |
 
-The dashboard still binds only 127.0.0.1 by default for local Python runs. Inside the container it listens
-on 0.0.0.0 so Docker can publish the port; Compose maps `127.0.0.1:5000:5000`, so the service is not exposed
-to the local network. To use a different host port, change the left-hand side of the port mapping in
-`docker-compose.yml`. `GI_MODE=offline docker compose up --build` forces offline mode for the container.
+Only `admin` can open `/workbench`. Five wrong passwords lock an account for five minutes.
+
+**6. Stop and start again.**
+
+```powershell
+docker compose down
+docker compose up -d
+```
+
+`--build` needs the internet. Once the image is built, plain `docker compose up -d` starts it without.
+
+The container listens on `0.0.0.0:5000` internally; Compose publishes it as `127.0.0.1:5000:5000`, so it
+is reachable only from this PC. If port 5000 is busy, change the left-hand side of that mapping in
+`docker-compose.yml`.
+
+## Shared accounts and data
+
+Accounts live in `accounts/users.db`, which **is tracked in Git**. When either of you adds an account:
+
+```powershell
+docker compose exec web python -m gi_trace.web.create_user
+```
+
+then commit `accounts/users.db` and push. The other clone gets the account on its next pull. Passwords
+are stored only as scrypt hashes, so sharing the file does not share the typed passwords; tell the other
+person the password separately.
+
+`data/` and `out/` are also tracked, so a fresh clone already has the SQLite database, demo keys,
+ledger copies, PDFs, QR codes and reports. If Atlas is unreachable (no internet, or a network that is not
+on the Atlas access list) the dashboard shows this copy under an `OFFLINE MODE: data as of ...` banner and
+tries Atlas again every five minutes. A wrong password or malformed URI in `.env` is an error, never
+offline mode.
+
+To check the connection:
+
+```powershell
+docker compose run --rm web python -m gi_trace.check_atlas
+```
+
+It ends with `OK: Atlas reachable, write and read work`. On a different network, add that network's IP
+under Network Access in Atlas before running the check. Without that the dashboard still runs, on the
+offline copy.
 
 ## Commands
 
+Every command runs inside the `web` container. `run` starts a one-off container for a task that exits;
+`exec` targets the already-running dashboard.
+
 | Command | What it does |
 | --- | --- |
-| `python -m gi_trace.run_all [--yes] [--sample core]` | the whole pipeline; asks before replacing `data/` and `out/` |
-| `python -m gi_trace.web [--port 5000]` | the dashboard on http://127.0.0.1:5000 (this PC only); Ctrl+C stops it |
-| `python -m gi_trace.web.create_user` | add a dashboard account (hidden password) |
-| `python -m gi_trace.snapshot` | copy the Atlas data into `data/` for offline use (run_all does this itself) |
-| `python -m gi_trace.check_atlas` | Atlas reachable? write and read one test document |
-| `python -m gi_trace.docgen.verify out\certificates` | VALID / TAMPERED / UNKNOWN per PDF |
-| `python -m gi_trace.demo` | short in-memory walkthrough of the four mechanisms |
-| `python -m pytest` | 607 tests, offline |
-| `docker compose up --build` | the same dashboard in a container, published on http://127.0.0.1:5000 (this PC only) |
+| `docker compose build` | build the image with all runtime dependencies preinstalled |
+| `docker compose up -d` / `docker compose down` | start / stop the dashboard on http://127.0.0.1:5000 (this PC only) |
+| `docker compose logs -f web` | follow dashboard logs; Ctrl+C leaves the container running |
+| `docker compose run --rm web python -m gi_trace.run_all --yes` | optional: reseed Atlas and regenerate the tracked `data/` and `out/` files. Run `check_atlas` first: with Atlas unreachable this replaces `data/` with a local-only world |
+| `docker compose run --rm web python -m gi_trace.run_all --yes --sample core` | optional: smaller 3-batch sample |
+| `docker compose run --rm web python -m gi_trace.web.create_user` | add a dashboard account (hidden password); commit the database afterwards |
+| `docker compose exec web python -m gi_trace.web.create_user` | add an account while the dashboard is running; commit afterwards |
+| `docker compose run --rm web python -m gi_trace.check_atlas` | check Atlas connectivity and permissions |
+| `docker compose run --rm web python -m gi_trace.atlas_setup` | one-time Atlas users, collections and indexes (writes the URIs to `.env`) |
+| `docker compose run --rm web python -m gi_trace.snapshot` | refresh the committed `data/` copy from Atlas |
+| `docker compose run --rm web python -m gi_trace.docgen.verify out/certificates` | VALID / TAMPERED / UNKNOWN per PDF |
+| `docker compose run --rm web python -m gi_trace.demo` | short in-memory walkthrough of the four mechanisms |
 
-`GI_MODE` picks where documents and ledgers live: `auto` (default) uses Atlas if it answers within
-30 seconds and the local files otherwise; `atlas` never falls back; `offline` never tries Atlas. A wrong
-password or malformed URI in `.env` is an error, not offline mode.
+The source tree contains 611 tests used by CI; the runtime image deliberately excludes `tests/`.
+
+`GI_MODE` is `auto` in `docker-compose.yml`: Atlas when it answers within 30 s, otherwise the committed
+local copy. For one command, `docker compose run --rm -e GI_MODE=atlas web ...` makes an unreachable Atlas
+an error, and `-e GI_MODE=offline` skips Atlas.
 
 ## Dashboard
 
@@ -134,9 +154,9 @@ Restarting the dashboard signs everyone out.
 **Query console.** Pick `certificates` or `documents`, type a JSON filter, optional projection and sort
 (`{"field": 1}` or `-1`) and a limit of 1 to 200, then Run (table) or Download CSV. Four examples fill
 the form. Read only. Refused: `$where`, `$function`, `$accumulator`, `$out`, `$merge` (anywhere, any
-letter case, also as text values such as `"$out"`). Atlas stops a query after 10 s; offline each query
-runs in its own Python process that is stopped after 10 s (about 1 s extra to start on Windows). CSV cells
-that a spreadsheet would treat as a formula start with an apostrophe.
+letter case, also as text values such as `"$out"`). Atlas stops a query after 10 s. The library's offline
+path also runs each query in its own process, stopped after 10 s. CSV cells that a spreadsheet would
+treat as a formula start with an apostrophe.
 
 **Query Workbench.** Admin only. The split editor has line numbers, Tab indentation, Ctrl/⌘+Enter to run,
 syntax colours and sample queries. Its left pane is the editor; the right pane lists the readable tables
@@ -152,9 +172,10 @@ blocks) and shows "Chain valid" or each problem, with the affected blocks marked
 
 ## What is in data/ and out/
 
-- `data/` is the latest world: `gi_trace.db` (SQLite), `keys/`, `labfiles/`, `documents.json` and
-  `ledgers/` (the offline data, or after an online run the offline copy of Atlas), `world.json` (what it is and, after an online run, `snapshot_at`),
-  and `users.db` (accounts and audit log). Keys on disk are a demo convenience, see below.
+- `data/` is a committed snapshot of the latest world: `gi_trace.db` (SQLite), `keys/`, `labfiles/`,
+  `documents.json`, `ledgers/` and `world.json` (including `snapshot_at`). The dashboard reads live data
+  from Atlas; these files supply the SQL workbench, PDF downloads, QR images and ledger verification.
+  Accounts are in the tracked `accounts/users.db`, not here.
 - `data.new/` is where `run_all` builds the next world. It replaces `data/` only when the whole run has
   succeeded, so a failed run leaves the previous world, and the dashboard showing it, unchanged; the
   dashboard then says a run "is in progress or was interrupted". The next `run_all` removes a leftover
@@ -173,10 +194,12 @@ pipeline's user cannot recreate.
 
 ## Keys and generated files
 
-**Keys on disk are a demo convenience, not key custody.** `data/keys/` holds every node's
+**Keys on disk are committed demo keys, not key custody.** `data/keys/` holds every node's
 private signing key, the key that signs each ledger's checkpoint (never sent to Atlas), and all
-six regulators' Shamir shares of each ledger's redaction trapdoor (the trapdoor itself is never written). In real use each share would be held by a different
-regulator; here any three files in `data/keys/shares/` are enough to redact a ledger.
+six regulators' Shamir shares of each ledger's redaction trapdoor (the trapdoor itself is never written).
+They are in Git so a fresh clone can verify the Atlas ledgers without setup. In real use each share would
+be held by a different regulator; here any three files in `data/keys/shares/` are enough to redact a
+ledger. Do not reuse these keys for anything real.
 
 `run_all` fills `out/`: `labfiles/` (raw lab CSVs), `certificates/` (PDFs: hemp lab assays,
 tanning attestations, cooperative membership letters, export clearances, customs waybills and one
@@ -205,8 +228,8 @@ signed by this system's own keys, not by a recognised certificate authority.
 | Atlas or offline store, connection check | `gi_trace/doc_store.py`, `gi_trace/check_atlas.py` | — |
 | Ledger store (files or Atlas), signed checkpoints, pending handshake signatures | `gi_trace/ledger_store.py` | — |
 | Dashboard: pages, roles, CSRF, offline switch | `gi_trace/web/app.py`, `gi_trace/web/data.py` | — |
-| Local dashboard container | `Dockerfile`, `.dockerignore`, `docker-compose.yml` | — |
-| Accounts, lockout, audit log | `gi_trace/web/users.py`, `gi_trace/web/create_user.py` | — |
+| Dashboard container (the only run path) | `Dockerfile`, `.dockerignore`, `docker-compose.yml` | — |
+| Shared accounts, lockout, audit log | `accounts/users.db`, `gi_trace/web/users.py`, `gi_trace/web/create_user.py` | — |
 | Query console, Query Workbench (offline worker) and ledger viewer | `gi_trace/web/query.py`, `gi_trace/web/query_worker.py`, `gi_trace/web/sql_workbench.py`, `gi_trace/web/workbench.py`, `gi_trace/web/ledger_view.py` | — |
 | Offline snapshot of the Atlas data | `gi_trace/snapshot.py` | — |
 | Access-control matrix and break-it check | `tests/test_roles.py`, `tests/test_break_it.py` | — |
@@ -245,6 +268,4 @@ signed by this system's own keys, not by a recognised certificate authority.
 - Dashboard: Verify reads a QR code only as pasted text (scan it with a phone app); there is no QR image
   decoder. Restarting the dashboard signs everyone out (a new session key each start). A user's role is
   read at sign-in, so a role changed later applies from the next sign-in.
-- Offline query-console queries run in a separate Python process: about 1 s to start on Windows.
-- `check_mongo.py` and `setup_mongodb.ps1` are from the earlier local-MongoDB setup and are not part of
-  the Atlas demo.
+- Offline query-console queries run in a separate process inside the container: about 1 s to start.

@@ -1,12 +1,13 @@
-"""The local dashboard (Flask, 127.0.0.1 only):  python -m gi_trace.web
+"""The dashboard (inside the container, published on 127.0.0.1):  docker compose up --build
 
 Pages and who sees them follow PLAN.md section 4. Every route checks the role:
 logged-out visitors go to the login page, a wrong role gets 403. Forms carry a
 CSRF token; the session cookie is HttpOnly and SameSite=Strict; responses forbid
-framing, scripts from elsewhere and caching. The world is opened with the read-only
-Atlas user (or the offline copy) and reopened when a run is published. If Atlas
-stops answering, the dashboard switches to the offline copy and tries Atlas again
-every five minutes. Sessions live in this process: signing out ends them for good.
+framing, scripts from elsewhere and caching. Compose sets GI_MODE=auto, so the
+world is opened with the read-only Atlas user from .env; if Atlas does not answer,
+the dashboard shows the committed local copy under an OFFLINE MODE banner and tries
+Atlas again every five minutes. Sessions live in this process: signing out ends
+them for good.
 """
 from __future__ import annotations
 
@@ -115,14 +116,15 @@ def _banners(world, error, loading: bool, run_pending: bool, is_admin: bool) -> 
         out.append({"kind": "offline", "text": "Opening the data (up to 30 s if Atlas is slow). Reload in a moment."})
     elif world is None:
         detail = f": {error}" if is_admin else ". Sign in as an admin to see why"
-        out.append({"kind": "error", "text": f"NO DATA{detail}. Run python -m gi_trace.run_all, then reload this page."})
+        out.append({"kind": "error", "text": f"NO DATA{detail}. Check the Atlas URIs in .env and the connection, then reload."})
     elif world.offline and world.snapshot_at:
         out.append({"kind": "offline", "text": f"OFFLINE MODE: data as of {world.snapshot_at} (copy taken after the "
                                                "last online run). Atlas could not be reached."})
     elif world.offline:
         out.append({"kind": "offline", "text": "OFFLINE MODE: local data from the last offline run."})
     if run_pending:
-        out.append({"kind": "offline", "text": "A run (python -m gi_trace.run_all) is in progress or was interrupted; "
+        out.append({"kind": "offline", "text": "A run (docker compose run --rm web python -m gi_trace.run_all) "
+                                                "is in progress or was interrupted; "
                                                "this shows the data from the previous run."})
     return out
 
@@ -408,6 +410,10 @@ def create_app(data_dir=ROOT / "data", out_dir=ROOT / "out", users_db=DEFAULT_DB
 
     @app.errorhandler(ConnectionFailure)
     def atlas_dropped(e):
+        if os.environ.get("GI_MODE", "auto").strip().lower() == "atlas":
+            return render_template("error.html", title="Atlas stopped answering",
+                                   message="The dashboard reads live Atlas data and does not use the local copy. "
+                                           "Check the URIs in .env and the connection, then reload."), 503
         holder.fall_back()
         if request.method == "GET":
             return redirect(request.full_path)
