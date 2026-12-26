@@ -41,3 +41,8 @@ def test_the_image_and_compose_set_the_flag():
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     assert "GI_DOCKER=1" in dockerfile
     assert "GI_DOCKER: 1" in compose
+
+
+def test_compose_lets_the_dashboard_run_without_atlas():
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    assert "GI_MODE: auto" in compose

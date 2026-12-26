@@ -13,7 +13,8 @@ running.
 You need **Git**, **Docker Desktop** with its Linux engine running, and the two MongoDB Atlas URIs from
 the project owner. `data/`, `out/` and the shared accounts database are already in the repository, so
 there is **no seeding and no account setup**. The dashboard reads its counts and documents live from the
-Atlas connection in `.env`; the committed files supply the PDFs, QR images and SQL workbench database.
+Atlas connection in `.env`; the committed files supply the PDFs, QR images and SQL workbench database,
+and the offline copy it shows when Atlas cannot be reached.
 
 **1. Clone the repository and enter the folder.**
 
@@ -52,8 +53,8 @@ docker compose up --build -d
 docker compose logs -f web
 ```
 
-Compose pins `GI_MODE=atlas`, so no shell variable is needed. Wait for
-`Running on http://127.0.0.1:5000`. `Ctrl+C` closes the log view but leaves the container running.
+Compose sets `GI_MODE=auto`, so no shell variable is needed. Wait for
+`Running on http://127.0.0.1:5000` (up to 30 s longer when Atlas cannot be reached). `Ctrl+C` closes the log view but leaves the container running.
 
 **5. Sign in.** Open **http://127.0.0.1:5000** and use one of the shared demo accounts:
 
@@ -72,6 +73,8 @@ docker compose down
 docker compose up -d
 ```
 
+`--build` needs the internet. Once the image is built, plain `docker compose up -d` starts it without.
+
 The container listens on `0.0.0.0:5000` internally; Compose publishes it as `127.0.0.1:5000:5000`, so it
 is reachable only from this PC. If port 5000 is busy, change the left-hand side of that mapping in
 `docker-compose.yml`.
@@ -89,9 +92,10 @@ are stored only as scrypt hashes, so sharing the file does not share the typed p
 person the password separately.
 
 `data/` and `out/` are also tracked, so a fresh clone already has the SQLite database, demo keys,
-ledger copies, PDFs, QR codes and reports. The dashboard does not fall back to these files if Atlas is
-unreachable: it shows a clear error instead. A wrong password or malformed URI in `.env` is also an
-error, never offline mode.
+ledger copies, PDFs, QR codes and reports. If Atlas is unreachable (no internet, or a network that is not
+on the Atlas access list) the dashboard shows this copy under an `OFFLINE MODE: data as of ...` banner and
+tries Atlas again every five minutes. A wrong password or malformed URI in `.env` is an error, never
+offline mode.
 
 To check the connection:
 
@@ -100,7 +104,8 @@ docker compose run --rm web python -m gi_trace.check_atlas
 ```
 
 It ends with `OK: Atlas reachable, write and read work`. On a different network, add that network's IP
-under Network Access in Atlas before running the check.
+under Network Access in Atlas before running the check. Without that the dashboard still runs, on the
+offline copy.
 
 ## Commands
 
@@ -112,7 +117,7 @@ Every command runs inside the `web` container. `run` starts a one-off container 
 | `docker compose build` | build the image with all runtime dependencies preinstalled |
 | `docker compose up -d` / `docker compose down` | start / stop the dashboard on http://127.0.0.1:5000 (this PC only) |
 | `docker compose logs -f web` | follow dashboard logs; Ctrl+C leaves the container running |
-| `docker compose run --rm web python -m gi_trace.run_all --yes` | optional: reseed Atlas and regenerate the tracked `data/` and `out/` files |
+| `docker compose run --rm web python -m gi_trace.run_all --yes` | optional: reseed Atlas and regenerate the tracked `data/` and `out/` files. Run `check_atlas` first: with Atlas unreachable this replaces `data/` with a local-only world |
 | `docker compose run --rm web python -m gi_trace.run_all --yes --sample core` | optional: smaller 3-batch sample |
 | `docker compose run --rm web python -m gi_trace.web.create_user` | add a dashboard account (hidden password); commit the database afterwards |
 | `docker compose exec web python -m gi_trace.web.create_user` | add an account while the dashboard is running; commit afterwards |
@@ -122,11 +127,11 @@ Every command runs inside the `web` container. `run` starts a one-off container 
 | `docker compose run --rm web python -m gi_trace.docgen.verify out/certificates` | VALID / TAMPERED / UNKNOWN per PDF |
 | `docker compose run --rm web python -m gi_trace.demo` | short in-memory walkthrough of the four mechanisms |
 
-The source tree contains 610 tests used by CI; the runtime image deliberately excludes `tests/`.
+The source tree contains 611 tests used by CI; the runtime image deliberately excludes `tests/`.
 
-`GI_MODE` is fixed to `atlas` in `docker-compose.yml`. The library still supports `auto` and `offline`
-for tests and one-off tools, but the dashboard always uses the Atlas URIs from `.env` and never switches
-to the committed local copy.
+`GI_MODE` is `auto` in `docker-compose.yml`: Atlas when it answers within 30 s, otherwise the committed
+local copy. For one command, `docker compose run --rm -e GI_MODE=atlas web ...` makes an unreachable Atlas
+an error, and `-e GI_MODE=offline` skips Atlas.
 
 ## Dashboard
 

@@ -9,7 +9,7 @@ services:
         required: true
     environment:
       GI_DOCKER: 1
-      GI_MODE: atlas
+      GI_MODE: auto
     volumes:
       - ./accounts:/app/accounts
       - ./data:/app/data

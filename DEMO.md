@@ -20,6 +20,7 @@ Run every command from the project folder. Nothing runs from a local Python inst
    same database. `docker compose run --rm web python -m gi_trace.check_atlas` must end with `OK`.
 2. Start with `docker compose up --build` and sign in as `admin` / `demo-admin-2026`. The accounts,
    `data/` and `out/` are already in Git: there is no seeding and no account setup.
+   Do this while online: `--build` needs the internet. At the venue use `docker compose up -d`, which does not.
 3. Check that `/workbench` opens for admin and returns "Not allowed" for `delivery` /
    `demo-delivery-2026`.
 4. Copy one PDF to the desktop and make a tampered twin: open a copy of
@@ -32,7 +33,7 @@ Run every command from the project folder. Nothing runs from a local Python inst
 | Min | Do | Say |
 | --- | --- | --- |
 | 0-1 | Terminal: the `run_all` table | 30 craft batches from Nepal, India and Pakistan. 21 pass the dual-compliance check, 9 fail for planted reasons: THC over 0.3 %, leather not vegetable-tanned, a lab file that does not match its certificate, a tanning certificate signed by the wrong party, a second export of the same batch. **[NOT BLOCKCHAIN]** for the SQL and MongoDB data; the checks write their results to the ledger **[BLOCKCHAIN]**. |
-| 1-2 | `docker compose up --build`, sign in as **admin**, Overview (30 batches, 22 verified, 8 rejected, 22 shipments, 80 documents) | Counts and charts from Atlas through a read-only user. HEMP-NP-0004 shows as verified: its certificates passed, only its second export was refused. **[NOT BLOCKCHAIN]** |
+| 1-2 | `docker compose up -d`, sign in as **admin**, Overview (30 batches, 22 verified, 8 rejected, 22 shipments, 80 documents) | Counts and charts from Atlas through a read-only user. HEMP-NP-0004 shows as verified: its certificates passed, only its second export was refused. **[NOT BLOCKCHAIN]** |
 | 2-3 | Batches → HEMP-NP-0001 | Signed certificate fields, the ledger block that anchors this batch, its shipments and documents. The anchor is **[BLOCKCHAIN]** (tamper-evident anchoring). |
 | 3-4 | Shipments | Each export committed only after 4 or 5 parties signed: cooperative, lab or tanning registry, both customs offices. **[BLOCKCHAIN]** (multi-party commit, modelled on MP-SATP). |
 | 4-5 | Ledger → NP | Hash-linked blocks, each signed by its writer; "Chain valid". Point at the REDACTION block: three of six regulators corrected a waybill typo with a chameleon hash, and the chain still verifies. **[BLOCKCHAIN]** (hash links, signatures, controlled correction). |
@@ -117,9 +118,10 @@ HEMP-NP-0001; export clearances on the Nepal ledger. The admin-only Query Workbe
 read-only SQL/NoSQL editor over `gi_trace.db` and the four document collections.
 
 ### Live Atlas with committed files [NOT BLOCKCHAIN]
-Compose pins `GI_MODE=atlas`, so both clones read the same Atlas database through the URIs in `.env`.
+Compose sets `GI_MODE=auto`, so both clones read the same Atlas database through the URIs in `.env`.
 The tracked `data/` and `out/` files supply the PDFs, QR images and SQL workbench. If Atlas is
-unreachable the dashboard shows an error; it does not silently switch to the local copy.
+unreachable for 30 seconds the dashboard shows the local copy with the banner "OFFLINE MODE: data as of
+...", and tries Atlas again every five minutes.
 
 ## If something goes wrong during the demo
 
@@ -130,4 +132,5 @@ unreachable the dashboard shows an error; it does not silently switch to the loc
 | "A run is in progress or was interrupted" | A `data.new` folder was left; the next `run_all` removes it. The dashboard keeps showing the previous data. |
 | Signed out after restarting the dashboard | Expected: sign in again. |
 | Download says "Not found" | Pull the latest committed `out/` files, or run `run_all` again. |
-| Dashboard start waits 30 s | It is trying Atlas. It will not switch to the local copy; check `.env` and the network. |
+| Dashboard start waits 30 s | It is trying Atlas; it then opens the offline copy. |
+| OFFLINE MODE banner | Everything still works, on the copy in `data/`. For live data add this network's IP under Network Access in Atlas, then `docker compose restart`. |

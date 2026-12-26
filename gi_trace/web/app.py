@@ -3,10 +3,11 @@
 Pages and who sees them follow PLAN.md section 4. Every route checks the role:
 logged-out visitors go to the login page, a wrong role gets 403. Forms carry a
 CSRF token; the session cookie is HttpOnly and SameSite=Strict; responses forbid
-framing, scripts from elsewhere and caching. Compose pins GI_MODE=atlas, so the
-world is opened with the read-only Atlas user from .env and the dashboard never
-silently switches to the committed local copy. Sessions live in this process:
-signing out ends them for good.
+framing, scripts from elsewhere and caching. Compose sets GI_MODE=auto, so the
+world is opened with the read-only Atlas user from .env; if Atlas does not answer,
+the dashboard shows the committed local copy under an OFFLINE MODE banner and tries
+Atlas again every five minutes. Sessions live in this process: signing out ends
+them for good.
 """
 from __future__ import annotations
 
